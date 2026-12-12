@@ -7,11 +7,13 @@ LABEL org.opencontainers.image.licenses="Unlicense"
 ENV BUNDLE_DISABLE_VERSION_CHECK=1 BUNDLE_VERSION=system JEKYLL_ENV=production JEKYLL_NO_BUNDLER_REQUIRE=1 RUBYGEMS_PREVENT_UPDATE_SUGGESTION=1 RUBYOPT="--disable-did_you_mean"
 
 RUN --mount=type=cache,target=/var/cache/apk \
+ln -sf /var/cache/apk /etc/apk/cache && \
 apk add libffi ruby ruby-bundler && \
 apk add --virtual .gem-installdeps build-base ruby-dev libffi-dev && \
 gem install -N --conservative --minimal-deps --platform=ruby google-protobuf && \
 gem install -N --conservative --minimal-deps jekyll jekyll-feed jekyll-seo-tag jekyll-sitemap && \
 gem sources -c && \
+rm -rf "$(gem env gemdir)/cache" && \
 apk del .gem-installdeps
 
 CMD ["jekyll", "build"]

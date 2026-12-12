@@ -6,10 +6,12 @@ SHELL ["/bin/sh", "-o", "pipefail", "-c"]
 
 RUN --mount=type=cache,target=/var/cache/apk \
     --mount=type=secret,id=github_token \
+ln -sf /var/cache/apk /etc/apk/cache && \
 apk add curl jq && \
 ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "x86_64" || echo "aarch64") && \
 if [ -s /run/secrets/github_token ]; then AUTH_HEADER="Authorization: Bearer $(cat /run/secrets/github_token)"; else AUTH_HEADER="Accept: application/vnd.github+json"; fi && \
-curl -sH "$AUTH_HEADER" https://api.github.com/repos/wilsonzlin/minify-html/releases/latest | jq -r "first(.assets[] | select(.name | contains(\"${ARCH}-unknown-linux-gnu\"))).browser_download_url" | xargs curl -Lo /minhtml && \
+URL=$(curl -fsSH "$AUTH_HEADER" https://api.github.com/repos/wilsonzlin/minify-html/releases/latest | jq -er "first(.assets[] | select(.name | endswith(\"-${ARCH}-unknown-linux-gnu\"))).browser_download_url") && \
+curl -fsSLo /minhtml "$URL" && \
 chmod +x /minhtml
 
 FROM debian:stable-slim

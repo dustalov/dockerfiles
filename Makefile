@@ -1,9 +1,15 @@
 DOCKER := $(if $(shell which podman),podman,docker)
 
-TAG := $(shell uname -sm | awk -F' ' '{ print tolower($$1) "-" $$2 }')
+IMAGES := $(patsubst Dockerfile.%,%,$(wildcard Dockerfile.*))
 
-%: Dockerfile.%
+TAG := linux-$(shell uname -m)
+
+.PHONY: all $(IMAGES) $(addsuffix -nocache,$(IMAGES))
+
+all: $(IMAGES)
+
+$(IMAGES): %: Dockerfile.%
 	$(DOCKER) build --rm --pull -t 'dustalov/$*:$(TAG)' -f '$<' .
 
-%-nocache: Dockerfile.%
+$(addsuffix -nocache,$(IMAGES)): %-nocache: Dockerfile.%
 	$(DOCKER) build --rm --no-cache --pull -t 'dustalov/$*:$(TAG)' -f '$<' .
