@@ -127,7 +127,6 @@ jobs:
       env:
         DESCRIPTION: ${{ steps.meta.outputs.description }}
       run: |
-        # one digest per architecture, or a build failed and we must not publish a partial image
         digests=(*)
         test "${#digests[@]}" -eq 2
         for repo in "docker.io/$REPOSITORY" "ghcr.io/$REPOSITORY"; do
