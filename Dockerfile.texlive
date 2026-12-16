@@ -1,19 +1,21 @@
-FROM --platform=$BUILDPLATFORM alpine AS fonts
+FROM --platform=$BUILDPLATFORM alpine AS downloads
 
 ADD --checksum=sha256:549fdb8f9a682bd06944298621404969f6de77c2e422ff3b8244a1dcd6a0c425 https://github.com/adobe-fonts/source-serif/releases/download/4.005R/source-serif-4.005_Desktop.zip /zip/
 ADD --checksum=sha256:a4ebbdea20b08ccbd7bf3665a9462454eefdd01d9a6307129d3b3d4672981074 https://github.com/adobe-fonts/source-sans/releases/download/3.052R/OTF-source-sans-3.052R.zip /zip/
 ADD --checksum=sha256:754a2e3ebb945ae905d720ac5896b3b34acc9546dd6551ef9536869788629dae https://github.com/adobe-fonts/source-code-pro/releases/download/2.042R-u%2F1.062R-i%2F1.026R-vf/OTF-source-code-pro-2.042R-u_1.062R-i.zip /zip/
 ADD --checksum=sha256:88cacdf7cd03b31af8f1f83e1f51e0eb5a6052565a6c014c90c385f1ff2d13a5 https://github.com/uswds/public-sans/releases/download/v2.001/public-sans-v2.001.zip /zip/
+ADD --checksum=sha256:04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23 https://software.verapdf.org/releases/1.30/verapdf-greenfield-1.30.4-installer.zip /verapdf.zip
 
 RUN apk add --no-cache unzip && \
-for f in /zip/*.zip; do unzip -q -j "$f" '*.otf' -d /fonts || exit 1; done
+for f in /zip/*.zip; do unzip -q -j "$f" '*.otf' -d /fonts || exit 1; done && \
+unzip -q -j /verapdf.zip '*.jar' -d /verapdf
 
 FROM texlive/texlive
 
 LABEL org.opencontainers.image.authors="dmitry.ustalov@gmail.com"
 LABEL org.opencontainers.image.source="https://github.com/dustalov/dockerfiles"
 LABEL org.opencontainers.image.licenses="Unlicense"
-LABEL org.opencontainers.image.description="TeX Live with Pandoc, qpdf and Source Serif, Source Sans, Source Code Pro and Public Sans fonts"
+LABEL org.opencontainers.image.description="TeX Live with Pandoc, qpdf, veraPDF and the Source and Public Sans font families"
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
@@ -22,10 +24,18 @@ apt-get update && \
 apt-get install -y --no-install-recommends pandoc qpdf && \
 if [ -f /tmp/docker-clean ]; then mv /tmp/docker-clean /etc/apt/apt.conf.d/; fi
 
-COPY --from=fonts /fonts/ /usr/local/share/fonts/
+RUN --mount=type=tmpfs,target=/tmp \
+    --mount=type=bind,from=downloads,source=/verapdf,target=/tmp/verapdf \
+java -DINSTALL_PATH=/opt/verapdf -jar /tmp/verapdf/verapdf-izpack-installer-*.jar -options-system && \
+rm -r /opt/verapdf/.installationinformation /opt/verapdf/Uninstaller /opt/verapdf/documents /opt/verapdf/plugins /opt/verapdf/verapdf-gui /opt/verapdf/bin/gui-*.jar && \
+ln -s /opt/verapdf/verapdf /usr/local/bin/verapdf
 
-RUN fc-cache --system-only --force && \
+COPY --from=downloads /fonts/ /usr/local/share/fonts/
+
+RUN --mount=type=tmpfs,target=/tmp \
+fc-cache --system-only --force && \
 luaotfload-tool --update --force && \
-latexmk --version
+latexmk --version && \
+verapdf --version
 
 CMD ["latexmk"]
