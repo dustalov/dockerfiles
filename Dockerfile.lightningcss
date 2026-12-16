@@ -3,6 +3,7 @@ FROM node:lts-alpine
 LABEL org.opencontainers.image.authors="dmitry.ustalov@gmail.com"
 LABEL org.opencontainers.image.source="https://github.com/dustalov/dockerfiles"
 LABEL org.opencontainers.image.licenses="Unlicense"
+LABEL org.opencontainers.image.description="Lightning CSS CLI"
 
 ENV NO_UPDATE_NOTIFIER=1
 

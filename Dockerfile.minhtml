@@ -2,7 +2,7 @@ FROM --platform=$BUILDPLATFORM alpine AS build
 
 ARG TARGETARCH
 
-SHELL ["/bin/sh", "-o", "pipefail", "-c"]
+SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 
 RUN --mount=type=cache,target=/var/cache/apk \
     --mount=type=secret,id=github_token \
@@ -19,6 +19,7 @@ FROM debian:stable-slim
 LABEL org.opencontainers.image.authors="dmitry.ustalov@gmail.com"
 LABEL org.opencontainers.image.source="https://github.com/dustalov/dockerfiles"
 LABEL org.opencontainers.image.licenses="Unlicense"
+LABEL org.opencontainers.image.description="minify-html CLI"
 
 COPY --from=build /minhtml /usr/bin/
 
