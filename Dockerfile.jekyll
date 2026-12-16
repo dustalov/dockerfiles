@@ -14,6 +14,7 @@ gem install -N --conservative --minimal-deps --platform=ruby google-protobuf && 
 gem install -N --conservative --minimal-deps bigdecimal jekyll jekyll-feed jekyll-seo-tag jekyll-sitemap && \
 gem sources -c && \
 rm -rf "$(gem env gemdir)/cache" && \
-apk del .gem-installdeps
+apk del .gem-installdeps && \
+jekyll --version
 
 CMD ["jekyll", "build"]
