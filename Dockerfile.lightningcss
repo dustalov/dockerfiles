@@ -8,6 +8,7 @@ ENV NO_UPDATE_NOTIFIER=1
 
 RUN --mount=type=cache,target=/root/.npm \
 npm install --global --quiet --no-update-notifier --no-fund lightningcss-cli && \
-chown -R "$(id -un):$(id -gn)" "$(npm config get prefix)"
+chown -R "$(id -un):$(id -gn)" "$(npm config get prefix)" && \
+lightningcss --version
 
 CMD ["lightningcss"]

@@ -11,25 +11,31 @@ on:
 
 concurrency:
   group: docker-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  docker:
+  build:
     strategy:
       fail-fast: false
       matrix:
-        image: [ cssnano, jekyll, lightningcss, minhtml, netlify, purgecss, texlive ]
-    runs-on: ubuntu-latest
+        image: &images [ cssnano, jekyll, lightningcss, minhtml, netlify, purgecss, texlive ]
+        arch: [ amd64, arm64 ]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
     environment:
       name: ${{ github.repository_owner }}/${{ matrix.image }}
       url: https://hub.docker.com/r/${{ github.repository_owner }}/${{ matrix.image }}
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     - name: Login to Docker Hub
       if: github.event_name != 'pull_request'
       uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -43,30 +49,87 @@ jobs:
         registry: ghcr.io
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    - name: Set up QEMU
-      uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-    - name: Create README.md
-      run: awk 'BEGIN { print "# [Dockerfile.${{ matrix.image }}](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/Dockerfile.${{ matrix.image }})"; print; print "```dockerfile" } { print } END { print "```" }' Dockerfile.${{ matrix.image }} | sed -e '/org\.opencontainers\.image\.authors=/d' >README.md
-    - name: Build and push
+    - name: Build and push by digest
+      id: build
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: .
         file: Dockerfile.${{ matrix.image }}
-        platforms: linux/amd64,linux/arm64
+        platforms: linux/${{ matrix.arch }}
         provenance: false
-        push: ${{ github.event_name != 'pull_request' }}
         no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-        cache-from: type=gha,scope=${{ matrix.image }}
-        cache-to: type=gha,mode=${{ matrix.image == 'texlive' && 'min' || 'max' }},scope=${{ matrix.image }}
+        cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
+        cache-to: type=gha,mode=${{ matrix.image == 'texlive' && 'min' || 'max' }},scope=${{ matrix.image }}-${{ matrix.arch }}
         secrets: |
           github_token=${{ secrets.GITHUB_TOKEN }}
-        tags: |
-          ${{ github.repository_owner }}/${{ matrix.image }}:latest
-          ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
-    - name: Update Docker Hub description
+        outputs: type=image,"name=${{ github.repository_owner }}/${{ matrix.image }},ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}",push-by-digest=true,name-canonical=true,push=${{ github.event_name != 'pull_request' }}
+    - name: Export digest
       if: github.event_name != 'pull_request'
+      env:
+        DIGEST: ${{ steps.build.outputs.digest }}
+      run: mkdir -p "$RUNNER_TEMP/digests" && touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+    - name: Upload digest
+      if: github.event_name != 'pull_request'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: digest-${{ matrix.image }}-${{ matrix.arch }}
+        path: ${{ runner.temp }}/digests/*
+        if-no-files-found: error
+        retention-days: 1
+
+  merge:
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        image: *images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    environment:
+      name: ${{ github.repository_owner }}/${{ matrix.image }}
+      url: https://hub.docker.com/r/${{ github.repository_owner }}/${{ matrix.image }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Download digests
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        path: ${{ runner.temp }}/digests
+        pattern: digest-${{ matrix.image }}-*
+        merge-multiple: true
+    - name: Login to Docker Hub
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+    - name: Login to GitHub Container Registry
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.repository_owner }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    - name: Create and push manifest lists
+      working-directory: ${{ runner.temp }}/digests
+      env:
+        IMAGE: ${{ github.repository_owner }}/${{ matrix.image }}
+      run: |
+        # one digest per architecture, or a build failed and we must not publish a partial image
+        test "$(ls | wc -l)" -eq 2
+        for repo in "docker.io/$IMAGE" "ghcr.io/$IMAGE"; do
+          docker buildx imagetools create -t "$repo:latest" $(printf "$repo@sha256:%s " *)
+          docker buildx imagetools inspect "$repo:latest"
+        done
+    - name: Create README.md
+      run: awk 'BEGIN { print "# [Dockerfile.${{ matrix.image }}](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/Dockerfile.${{ matrix.image }})"; print; print "```dockerfile" } { print } END { print "```" }' Dockerfile.${{ matrix.image }} | sed -e '/org\.opencontainers\.image\.authors=/d' >README.md
+    - name: Update Docker Hub description
       uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
       with:
         username: ${{ secrets.DOCKERHUB_USERNAME }}

@@ -22,4 +22,6 @@ LABEL org.opencontainers.image.licenses="Unlicense"
 
 COPY --from=build /minhtml /usr/bin/
 
+RUN minhtml --version
+
 CMD ["minhtml"]
