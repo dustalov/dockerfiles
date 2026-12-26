@@ -33,27 +33,27 @@ jobs:
       url: https://hub.docker.com/r/${{ github.repository_owner }}/${{ matrix.image }}
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
     - name: Login to Docker Hub
       if: github.event_name != 'pull_request'
-      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      uses: docker/login-action@v4.8.0
       with:
         username: ${{ secrets.DOCKERHUB_USERNAME }}
         password: ${{ secrets.DOCKERHUB_TOKEN }}
     - name: Login to GitHub Container Registry
       if: github.event_name != 'pull_request'
-      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      uses: docker/login-action@v4.8.0
       with:
         registry: ghcr.io
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      uses: docker/setup-buildx-action@v4.4.1
     - name: Build and push by digest
       id: build
-      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      uses: docker/build-push-action@v7.4.0
       with:
         context: .
         file: Dockerfile.${{ matrix.image }}
@@ -72,7 +72,7 @@ jobs:
       run: mkdir -p "$RUNNER_TEMP/digests" && touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
     - name: Upload digest
       if: github.event_name != 'pull_request'
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: digest-${{ matrix.image }}-${{ matrix.arch }}
         path: ${{ runner.temp }}/digests/*
@@ -99,25 +99,25 @@ jobs:
       REPOSITORY: ${{ github.repository_owner }}/${{ matrix.image }}
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
     - name: Read description
       id: meta
       run: echo "description=$(sed -n 's/^LABEL org\.opencontainers\.image\.description="\(.*\)"$/\1/p' "Dockerfile.$IMAGE")" >>"$GITHUB_OUTPUT"
     - name: Download digests
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      uses: actions/download-artifact@v8.0.2
       with:
         path: ${{ runner.temp }}/digests
         pattern: digest-${{ matrix.image }}-*
         merge-multiple: true
     - name: Login to Docker Hub
-      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      uses: docker/login-action@v4.8.0
       with:
         username: ${{ secrets.DOCKERHUB_USERNAME }}
         password: ${{ secrets.DOCKERHUB_TOKEN }}
     - name: Login to GitHub Container Registry
-      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      uses: docker/login-action@v4.8.0
       with:
         registry: ghcr.io
         username: ${{ github.repository_owner }}
@@ -138,7 +138,7 @@ jobs:
         URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/Dockerfile.${{ matrix.image }}
       run: awk -v image="$IMAGE" -v url="$URL" 'BEGIN { print "# [Dockerfile." image "](" url ")"; print; print "```dockerfile" } { print } END { print "```" }' "Dockerfile.$IMAGE" | sed -e '/org\.opencontainers\.image\.authors=/d' >README.md
     - name: Update Docker Hub description
-      uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+      uses: peter-evans/dockerhub-description@v5.0.0
       with:
         username: ${{ secrets.DOCKERHUB_USERNAME }}
         password: ${{ secrets.DOCKERHUB_TOKEN }}
