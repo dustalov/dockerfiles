@@ -138,7 +138,7 @@ jobs:
         URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/Dockerfile.${{ matrix.image }}
       run: awk -v image="$IMAGE" -v url="$URL" 'BEGIN { print "# [Dockerfile." image "](" url ")"; print; print "```dockerfile" } { print } END { print "```" }' "Dockerfile.$IMAGE" | sed -e '/org\.opencontainers\.image\.authors=/d' >README.md
     - name: Update Docker Hub description
-      uses: peter-evans/dockerhub-description@v5.0.0
+      uses: peter-evans/dockerhub-description@v5.0.1
       with:
         username: ${{ secrets.DOCKERHUB_USERNAME }}
         password: ${{ secrets.DOCKERHUB_TOKEN }}
